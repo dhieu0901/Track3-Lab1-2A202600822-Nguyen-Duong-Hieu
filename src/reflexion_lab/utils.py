@@ -13,7 +13,27 @@ def normalize_answer(text: str) -> str:
 
 def load_dataset(path: str | Path) -> list[QAExample]:
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    return [QAExample.model_validate(item) for item in raw]
+    examples = []
+    for item in raw:
+        if "_id" in item and "question" in item:
+            # Auto-convert from HotpotQA format
+            context_chunks = []
+            for title, sentences in item.get("context", []):
+                context_chunks.append({"title": title, "text": " ".join(sentences)})
+            examples.append(QAExample.model_validate({
+                "qid": item["_id"],
+                "difficulty": item.get("level", "medium"),
+                "question": item["question"],
+                "gold_answer": item["answer"],
+                "context": context_chunks
+            }))
+        else:
+            examples.append(QAExample.model_validate(item))
+    
+    # Giới hạn 100 câu hỏi để tránh tốn quá nhiều thời gian/chi phí khi dùng test set lớn
+    if len(examples) > 100:
+        examples = examples[:100]
+    return examples
 
 def save_jsonl(path: str | Path, records: Iterable[RunRecord]) -> None:
     path = Path(path)
